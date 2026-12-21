@@ -1,0 +1,16 @@
+{
+  "block-secrets": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file|view_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./block_secrets.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
