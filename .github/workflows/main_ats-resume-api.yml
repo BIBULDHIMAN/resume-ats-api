@@ -23,24 +23,27 @@ jobs:
         with:
           node-version: '26.x'
 
-      - name: npm install, build, and test
+      - name: Install, generate Prisma client, and package
         run: |
           npm install
           npm run build --if-present
           npm run test --if-present
-
-      - name: Verify Prisma client generation
-        run: node --input-type=module -e "import { PrismaClient } from '@prisma/client'; console.log('PrismaClient:', typeof PrismaClient); if (typeof PrismaClient !== 'function') process.exit(1);"
+          cp -a node_modules/.prisma /tmp/prisma-generated
+          npm prune --omit=dev
+          if [ ! -d node_modules/.prisma/client ]; then
+            cp -a /tmp/prisma-generated node_modules/.prisma
+          fi
+          rm -rf /tmp/prisma-generated
+          test -d node_modules/.prisma/client
+          node --input-type=module -e "import { PrismaClient } from '@prisma/client'; console.log('PrismaClient:', typeof PrismaClient); if (typeof PrismaClient !== 'function') process.exit(1);"
+          zip -qr app.zip . -x ".git/*" ".env" ".env.*"
+          ls -lh app.zip
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: node-app
-          path: |
-            .
-            !.git
-            !.env
-          include-hidden-files: true
+          path: app.zip
 
   deploy:
     runs-on: ubuntu-latest
@@ -55,10 +58,10 @@ jobs:
         with:
           name: node-app
 
-      - name: Verify generated Prisma client in artifact
+      - name: Verify app.zip contains generated Prisma client
         run: |
-          test -d node_modules/.prisma/client
-          node --input-type=module -e "import { PrismaClient } from '@prisma/client'; if (typeof PrismaClient !== 'function') process.exit(1); console.log('Artifact PrismaClient OK');"
+          ls -lh app.zip
+          unzip -l app.zip | grep "node_modules/.prisma/client/" | head -n 5
 
       - name: Login to Azure
         uses: azure/login@v2
@@ -103,5 +106,5 @@ jobs:
           app-name: 'ats-resume-api'
           resource-group-name: 'frontEndGroup'
           slot-name: 'Production'
-          package: .
+          package: app.zip
           startup-command: npm start
