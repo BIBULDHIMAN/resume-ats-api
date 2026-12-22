@@ -38,6 +38,18 @@ npm run dev
 ```
 Health check: `GET http://localhost:5000/api/health`
 
+## Deploy to Azure App Service
+
+The existing `Build and deploy Node.js app to Azure Web App - ats-resume-api` workflow deploys on pushes to `main` and can also be started manually from the Actions tab. It uses the Azure OIDC credentials already configured in GitHub and updates the App Service settings before deployment.
+
+In the **resume-ats-api** repository, configure these values under **Settings → Secrets and variables → Actions**:
+
+- Repository variable `FRONTEND_URL` — deployed frontend origin, such as `https://your-site.azurestaticapps.net`
+- Optional repository variable `AZURE_STORAGE_CONTAINER_NAME` — defaults to `resumes`
+- Repository secrets `DATABASE_URL`, `JWT_SECRET`, `GEMINI_API_KEY`, and `AZURE_STORAGE_CONNECTION_STRING`
+
+The Azure identity used by the workflow must be allowed to update App Service settings as well as deploy the app. The workflow sets the startup command to `npm start`; App Service provides `PORT`.
+
 ## API Routes
 - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
 - `POST /api/resumes` (multipart field `file`, optional `title`), `GET /api/resumes`, `GET /api/resumes/:id`, `GET /api/resumes/:id/download`, `DELETE /api/resumes/:id`
