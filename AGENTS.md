@@ -32,17 +32,8 @@ Backend API for the candidate-focused Resume ATS app (separate repo from `resume
 - Use `.env.example` when you need environment variable names.
 
 ## Workspace & Cross-Repo Context
-- Multi-root workspace: `/Users/bibul/My Files/WorkSpace/resume-ats.code-workspace`
-- Sibling frontend repo: `../resume-ats-web` (read `../resume-ats-web/AGENTS.md` for full frontend conventions)
-- Local dev ports: backend `http://localhost:5000/api` (`npm run dev`), frontend `http://localhost:5173` (`npm run dev`, allowed via `FRONTEND_URL` CORS origin), health check `GET /api/health`
-- Env var names (from `.env.example`): `PORT`, `NODE_ENV`, `FRONTEND_URL`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_STORAGE_CONTAINER_NAME`
-- Database scripts: `npm run db:migrate`, `npm run db:seed`, `npm run db:migrate:dev -- --name <name>`, `npm run db:migrate:status`, `npm run db:studio`
-
-### Frontend Contract (`resume-ats-web`)
-- **Stack**: React 19 + Vite (JS), Tailwind CSS v4 (`@tailwindcss/vite`), React Router v7, `lucide-react`.
-- **Key files**:
-  - `../resume-ats-web/src/api.js` — `apiRequest()` and `downloadResumeFile()` using `VITE_API_BASE_URL` (default `http://localhost:5000/api`); sends `credentials: "include"` and `Authorization: Bearer <token>` (`localStorage` key `resume_ats_token`).
-  - `../resume-ats-web/src/context/AuthContext.jsx` — auth state (`user`, `login`, `register`, `logout`).
-  - `../resume-ats-web/src/components/` — `Layout.jsx`, `ProtectedRoute.jsx`, `ScoreBadge.jsx`.
-  - `../resume-ats-web/src/App.jsx` — routes: `/login`, `/register`, `/` (`Dashboard`), `/resumes` (`Resumes`), `/jobs` (`Jobs`), `/scans/:id` (`ScanReport`).
-- When changing API shapes, status codes, or auth behavior, update both repos together and keep frontend/backend contracts in sync.
+- Part of the multi-repo **Resume ATS** project in parent folder `..` (single source of truth: [`../AGENTS.md`](../AGENTS.md), workspace file: [`../resume-ats.code-workspace`](../resume-ats.code-workspace)).
+- **Before changing API routes, request/response shapes, auth, Prisma models, scan output fields, CORS, or shared env vars**, check `../AGENTS.md` (Repository Registry & Cross-Repo Change Matrix) to find every affected consumer repo (currently `../resume-ats-web`, plus any future repos added to the parent folder).
+- Local dev: `http://localhost:5000/api` (`npm run dev`), health check `GET http://localhost:5000/api/health`, frontend CORS origin set via `FRONTEND_URL`.
+- Env var names (from `.env.example`): `PORT`, `NODE_ENV`, `FRONTEND_URL`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `SEED_USER_PASSWORD`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `AZURE_STORAGE_CONNECTION_STRING`, `AZURE_STORAGE_CONTAINER_NAME`.
+- Database scripts: `npm run db:migrate`, `npm run db:seed`, `npm run db:migrate:dev -- --name <name>`, `npm run db:migrate:status`, `npm run db:studio`.
