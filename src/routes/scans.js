@@ -1,5 +1,12 @@
 import { Router } from "express";
-import { prisma } from "../db.js";
+import {
+  createScan,
+  deleteScanById,
+  findJobForUser,
+  findResumeForUser,
+  findScanForUser,
+  listScansByUser,
+} from "../store.js";
 import { requireAuth } from "../middleware/auth.js";
 import { runBasicFormattingChecks } from "../services/parser.js";
 import { analyzeResumeWithGemini } from "../services/gemini.js";
@@ -19,12 +26,8 @@ router.post("/", async (req, res, next) => {
     }
 
     const [resume, job] = await Promise.all([
-      prisma.resume.findFirst({
-        where: { id: resumeId, userId: req.user.id },
-      }),
-      prisma.jobDescription.findFirst({
-        where: { id: jobDescriptionId, userId: req.user.id },
-      }),
+      findResumeForUser(resumeId, req.user.id),
+      findJobForUser(jobDescriptionId, req.user.id),
     ]);
 
     if (!resume) {
@@ -44,23 +47,17 @@ router.post("/", async (req, res, next) => {
       basicFormattingIssues,
     });
 
-    const scan = await prisma.scan.create({
-      data: {
-        userId: req.user.id,
-        resumeId: resume.id,
-        jobDescriptionId: job.id,
-        overallScore: analysis.overallScore,
-        categoryScores: analysis.categoryScores,
-        matchedSkills: analysis.matchedSkills,
-        missingSkills: analysis.missingSkills,
-        formattingIssues: analysis.formattingIssues,
-        suggestions: analysis.suggestions,
-        summary: analysis.summary,
-      },
-      include: {
-        resume: { select: { id: true, title: true, fileName: true } },
-        jobDescription: { select: { id: true, title: true, company: true } },
-      },
+    const scan = await createScan({
+      userId: req.user.id,
+      resumeId: resume.id,
+      jobDescriptionId: job.id,
+      overallScore: analysis.overallScore,
+      categoryScores: analysis.categoryScores,
+      matchedSkills: analysis.matchedSkills,
+      missingSkills: analysis.missingSkills,
+      formattingIssues: analysis.formattingIssues,
+      suggestions: analysis.suggestions,
+      summary: analysis.summary,
     });
 
     return res.status(201).json({ scan });
@@ -71,15 +68,7 @@ router.post("/", async (req, res, next) => {
 
 router.get("/", async (req, res, next) => {
   try {
-    const scans = await prisma.scan.findMany({
-      where: { userId: req.user.id },
-      orderBy: { createdAt: "desc" },
-      include: {
-        resume: { select: { id: true, title: true, fileName: true } },
-        jobDescription: { select: { id: true, title: true, company: true } },
-      },
-    });
-
+    const scans = await listScansByUser(req.user.id);
     return res.json({ scans });
   } catch (err) {
     return next(err);
@@ -88,18 +77,10 @@ router.get("/", async (req, res, next) => {
 
 router.get("/:id", async (req, res, next) => {
   try {
-    const scan = await prisma.scan.findFirst({
-      where: { id: req.params.id, userId: req.user.id },
-      include: {
-        resume: { select: { id: true, title: true, fileName: true } },
-        jobDescription: { select: { id: true, title: true, company: true } },
-      },
-    });
-
+    const scan = await findScanForUser(req.params.id, req.user.id);
     if (!scan) {
       return res.status(404).json({ error: "Scan report not found." });
     }
-
     return res.json({ scan });
   } catch (err) {
     return next(err);
@@ -108,15 +89,12 @@ router.get("/:id", async (req, res, next) => {
 
 router.delete("/:id", async (req, res, next) => {
   try {
-    const existing = await prisma.scan.findFirst({
-      where: { id: req.params.id, userId: req.user.id },
-    });
-
+    const existing = await findScanForUser(req.params.id, req.user.id);
     if (!existing) {
       return res.status(404).json({ error: "Scan report not found." });
     }
 
-    await prisma.scan.delete({ where: { id: existing.id } });
+    await deleteScanById(existing.id);
     return res.json({ message: "Scan report deleted successfully." });
   } catch (err) {
     return next(err);

@@ -1,67 +1,55 @@
-import crypto from "crypto";
-import path from "path";
-import { BlobServiceClient } from "@azure/storage-blob";
-import { config, isFakeKey } from "../config.js";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { DATA_DIR } from "../store.js";
 
-let containerClientPromise = null;
+export const UPLOADS_DIR = path.join(DATA_DIR, "uploads");
 
-function assertAzureConfigured() {
-  if (isFakeKey(config.azureConnectionString)) {
-    const err = new Error(
-      "Azure Blob Storage is not configured yet. Replace AZURE_STORAGE_CONNECTION_STRING in .env with your real key."
-    );
-    err.status = 503;
+function resolveSafeFilePath(storageKey) {
+  const resolved = path.resolve(UPLOADS_DIR, storageKey);
+  if (!resolved.startsWith(`${UPLOADS_DIR}${path.sep}`)) {
+    const err = new Error("Invalid file storage path.");
+    err.status = 400;
     throw err;
   }
+  return resolved;
 }
 
-async function getContainerClient() {
-  assertAzureConfigured();
-
-  if (!containerClientPromise) {
-    containerClientPromise = (async () => {
-      const blobServiceClient = BlobServiceClient.fromConnectionString(
-        config.azureConnectionString
-      );
-      const client = blobServiceClient.getContainerClient(config.azureContainerName);
-      await client.createIfNotExists();
-      return client;
-    })().catch((err) => {
-      containerClientPromise = null;
-      throw err;
-    });
-  }
-
-  return containerClientPromise;
-}
-
-export function buildBlobKey(userId, originalFileName) {
+export function buildStorageKey(userId, originalFileName) {
   const ext = path.extname(originalFileName).toLowerCase() || ".bin";
+  const safeUserId = String(userId).replace(/[^a-zA-Z0-9_-]/g, "_");
   const uniqueId = crypto.randomUUID();
-  return `${userId}/${uniqueId}${ext}`;
+  return path.join(safeUserId, `${uniqueId}${ext}`);
 }
 
-export async function uploadToAzure({ blobKey, buffer, mimeType }) {
-  const containerClient = await getContainerClient();
-  const blockBlobClient = containerClient.getBlockBlobClient(blobKey);
-
-  await blockBlobClient.uploadData(buffer, {
-    blobHTTPHeaders: {
-      blobContentType: mimeType,
-    },
-  });
-
-  return blobKey;
+export async function saveUploadedFile({ storageKey, buffer }) {
+  const filePath = resolveSafeFilePath(storageKey);
+  await fsp.mkdir(path.dirname(filePath), { recursive: true });
+  await fsp.writeFile(filePath, buffer);
+  return storageKey;
 }
 
-export async function downloadFromAzure(blobKey) {
-  const containerClient = await getContainerClient();
-  const blockBlobClient = containerClient.getBlockBlobClient(blobKey);
-  return blockBlobClient.download();
+export async function openUploadedFileStream(storageKey) {
+  const filePath = resolveSafeFilePath(storageKey);
+  try {
+    await fsp.access(filePath);
+  } catch {
+    const err = new Error("Uploaded file not found on server.");
+    err.status = 404;
+    throw err;
+  }
+  return fs.createReadStream(filePath);
 }
 
-export async function deleteFromAzure(blobKey) {
-  const containerClient = await getContainerClient();
-  const blockBlobClient = containerClient.getBlockBlobClient(blobKey);
-  await blockBlobClient.deleteIfExists();
+export async function deleteUploadedFile(storageKey) {
+  if (!storageKey) return;
+  const filePath = resolveSafeFilePath(storageKey);
+  try {
+    await fsp.unlink(filePath);
+  } catch (err) {
+    if (err.code !== "ENOENT") {
+      throw err;
+    }
+  }
 }

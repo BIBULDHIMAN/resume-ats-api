@@ -1,6 +1,6 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { prisma } from "../db.js";
+import { createUser, findUserByEmail, findUserById } from "../store.js";
 import { config } from "../config.js";
 import { requireAuth, signToken } from "../middleware/auth.js";
 
@@ -38,15 +38,13 @@ router.post("/register", async (req, res, next) => {
       return res.status(400).json({ error: "Password must be at least 6 characters." });
     }
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await findUserByEmail(email);
     if (existing) {
       return res.status(409).json({ error: "An account with this email already exists." });
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await prisma.user.create({
-      data: { name, email, passwordHash },
-    });
+    const user = await createUser({ name, email, passwordHash });
 
     const token = signToken(user);
     res.cookie("token", token, cookieOptions);
@@ -65,7 +63,7 @@ router.post("/login", async (req, res, next) => {
       return res.status(400).json({ error: "Email and password are required." });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await findUserByEmail(email);
     if (!user) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
@@ -94,7 +92,7 @@ router.post("/logout", (req, res) => {
 
 router.get("/me", requireAuth, async (req, res, next) => {
   try {
-    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    const user = await findUserById(req.user.id);
     if (!user) {
       return res.status(404).json({ error: "User not found." });
     }

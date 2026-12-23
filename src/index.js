@@ -1,9 +1,10 @@
 import app from "./app.js";
 import { config, getPlaceholderWarnings } from "./config.js";
-import { prisma } from "./db.js";
+import { DB_FILE } from "./store.js";
 
 const server = app.listen(config.port, () => {
   console.log(`Resume ATS API running at http://localhost:${config.port}`);
+  console.log(`Local file store: ${DB_FILE}`);
 
   const warnings = getPlaceholderWarnings();
   if (warnings.length > 0) {
@@ -15,9 +16,8 @@ const server = app.listen(config.port, () => {
   }
 });
 
-async function shutdown() {
+function shutdown() {
   console.log("Shutting down server...");
-  await prisma.$disconnect();
   server.close(() => process.exit(0));
 }
 
